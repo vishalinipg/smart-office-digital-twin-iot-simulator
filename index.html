@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Office Digital Twin — IoT Simulator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2313161b'/%3E%3Crect x='2' y='2' width='60' height='60' rx='10' fill='none' stroke='%232e3542' stroke-width='2'/%3E%3Cpath d='M20 46V22l12-6 12 6v24M26 46v-8h12v8M26 28h3m6 0h3m-12 6h3m6 0h3' stroke='%23e6e8ec' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M16 46h32' stroke='%233b82f6' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<script defer src="js/config/scenarios.js"></script>
+<script defer src="js/config/sensors.js"></script>
+<script defer src="js/simulation/rng.js"></script>
+<script defer src="js/simulation/clock.js"></script>
+<script defer src="js/simulation/sensor-models.js"></script>
+<script defer src="js/simulation/environment.js"></script>
+<script defer src="js/simulation/occupancy.js"></script>
+<script defer src="js/simulation/security.js"></script>
+<script defer src="js/communication/simulated-broker.js"></script>
+<script defer src="js/controllers/actuators.js"></script>
+<script defer src="js/controllers/rule-engine.js"></script>
+<script defer src="js/energy/energy-model.js"></script>
+<script defer src="js/visualization/canvas.js"></script>
+<script defer src="js/visualization/dashboard.js"></script>
+<script defer src="js/main.js"></script>
+</head>
+<body>
+
+<header class="header">
+  <div style="display:flex;align-items:center;gap:12px">
+    <div class="logo-icon">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/><path d="M9 9h1"/><path d="M14 9h1"/><path d="M9 13h1"/><path d="M14 13h1"/></svg>
+    </div>
+    <div>
+      <div class="logo-text">Smart Office <span class="brand-sub">Digital Twin</span><span class="sim-badge">IoT SIMULATOR</span></div>
+      <div style="font-size:10px;color:var(--muted);font-family:var(--mono)">Floor 3 · 36 Registered Endpoints · 6 Edge Controllers</div>
+    </div>
+    <div class="header-status"><div class="pulse-dot" id="hdr-dot"></div><span id="live-label">Nominal</span></div>
+  </div>
+  <div class="header-meta">
+    <button type="button" class="view-btn" id="btn-theme" onclick="toggleTheme()" title="Cycle theme: Auto (real-time) → Light → Dark">Theme: Auto</button>
+    <button type="button" class="view-btn" onclick="resetDefaults()" title="Reset all saved settings and faults">Reset</button>
+    <div class="alert-count ok" id="hdr-alerts" onclick="switchTab('alerts',null)">0 Alerts</div>
+    <div class="header-time" id="hdr-time">--:--:--</div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="sidebar" aria-label="Main navigation">
+  <div class="sidebar-section">Monitoring</div>
+  <button type="button" class="nav-item" onclick="switchTab('overview',this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Overview<span class="nav-badge ok">SIM</span></button>
+  <button type="button" class="nav-item active" aria-current="page" onclick="switchTab('office3d',this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>3D Floor View</button>
+  <button type="button" class="nav-item" onclick="switchTab('sensors',this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>Sensor Network<span class="nav-badge ok">36</span></button>
+  <button type="button" class="nav-item" onclick="switchTab('energy',this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Energy</button>
+  <button type="button" class="nav-item" onclick="switchTab('alerts',this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>Alerts<span class="nav-badge ok" id="nb-alerts">0</span></button>
+  <div class="sidebar-section" style="margin-top:8px">Control</div>
+  <button type="button" class="nav-item" onclick="switchTab('rooms',this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg>Room Control</button>
+  <button type="button" class="nav-item" onclick="switchTab('security',this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Security</button>
+  <div class="sidebar-section" style="margin-top:8px">System</div>
+  <button type="button" class="nav-item" onclick="switchTab('architecture',this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M2 12h4M18 12h4M12 2v4M12 18v4"/></svg>Architecture</button>
+  <button type="button" class="nav-item" onclick="switchTab('ai',this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1010 10"/><path d="M12 8v4l2 2"/></svg>Automation</button>
+  <button type="button" class="nav-item" onclick="switchTab('mqtt',this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>MQTT Feed</button>
+</nav>
+
+<main class="main">
+
+<!-- ━━━ OVERVIEW ━━━ -->
+<div class="tab-panel" id="tab-overview">
+  <div class="section-title">Office Overview</div>
+  <div class="section-sub">Floor 3 summary telemetry across 36 registered endpoints</div>
+  <div class="grid-4">
+    <div class="card"><div class="card-title"><span class="dot dot-green"></span>Occupancy</div><div><span class="card-value" id="ov-occ">35</span><span class="card-unit">/ 80 people</span></div><div class="card-delta delta-up" id="ov-occ-delta">Active floor capacity: 44%</div><svg class="mini-chart" id="sp-occ" viewBox="0 0 180 40" preserveAspectRatio="none"></svg><div class="spark-bounds" id="sp-occ-rng">—</div></div>
+    <div class="card"><div class="card-title"><span class="dot dot-warn"></span>Power Draw (Sim)</div><div><span class="card-value" id="ov-energy">18.4</span><span class="card-unit">kW</span></div><div class="card-delta delta-up" id="ov-energy-delta">12% below 21.0 kW baseline</div><svg class="mini-chart" id="sp-energy" viewBox="0 0 180 40" preserveAspectRatio="none"></svg><div class="spark-bounds" id="sp-energy-rng">—</div></div>
+    <div class="card"><div class="card-title"><span class="dot dot-green"></span>Mean Temperature</div><div><span class="card-value" id="ov-temp">23.2</span><span class="card-unit">°C</span></div><div class="card-delta delta-neutral" id="ov-temp-delta">Zones A–D comfort mean (21–25°C)</div><svg class="mini-chart" id="sp-temp" viewBox="0 0 180 40" preserveAspectRatio="none"></svg><div class="spark-bounds" id="sp-temp-rng">—</div></div>
+    <div class="card"><div class="card-title"><span class="dot dot-green"></span>Air Quality</div><div class="card-value" style="font-size:21px" id="ov-aqi">Good</div><div class="card-delta delta-neutral">CO₂ <span id="ov-co2">412</span> ppm · PM2.5 <span id="ov-pm">14</span> µg/m³</div><svg class="mini-chart" id="sp-co2" viewBox="0 0 180 40" preserveAspectRatio="none"></svg><div class="spark-bounds" id="sp-co2-rng">—</div></div>
+  </div>
+  <div class="grid-6" id="sensor-grid"></div>
+  <div class="grid-2">
+    <div class="card"><div class="card-title">Telemetry Feed</div><div class="log-stream" id="log-ov" style="height:185px"></div></div>
+    <div class="card"><div class="card-title">Active Automation Rules</div><div id="ai-ov-list" style="font-size:11.5px"></div></div>
+  </div>
+</div>
+
+<!-- ━━━ 3D VIEW ━━━ -->
+<div class="tab-panel active" id="tab-office3d">
+  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+    <div>
+      <div class="section-title">Floor 3 — Spatial Twin</div>
+      <div class="section-sub" style="margin-bottom:0">Drag to rotate · Scroll to zoom · Click any zone or sensor endpoint</div>
+    </div>
+  </div>
+
+  <div class="stats-bar">
+    <div class="stat-mini"><div class="stat-mini-label">Occupancy</div><div class="stat-mini-val" id="st-occ">35</div><div class="stat-mini-sub">/ 80 capacity</div></div>
+    <div class="stat-mini"><div class="stat-mini-label">Temperature</div><div class="stat-mini-val" id="st-temp">23.2°C</div><div class="stat-mini-sub">Zone A mean</div></div>
+    <div class="stat-mini"><div class="stat-mini-label">Humidity</div><div class="stat-mini-val" id="st-hum">58%</div><div class="stat-mini-sub">DHT22</div></div>
+    <div class="stat-mini"><div class="stat-mini-label">CO₂</div><div class="stat-mini-val" id="st-co2">412ppm</div><div class="stat-mini-sub">SCD41 (NDIR)</div></div>
+    <div class="stat-mini"><div class="stat-mini-label">Load (Sim)</div><div class="stat-mini-val" id="st-energy">18.4kW</div><div class="stat-mini-sub">Equipment Profile</div></div>
+    <div class="stat-mini"><div class="stat-mini-label">Air Quality</div><div class="stat-mini-val" id="st-aqi">Good</div><div class="stat-mini-sub">PM2.5 + CO₂</div></div>
+  </div>
+
+  <div class="ctrl-deck">
+    <div class="ctrl-row scenario-bar">
+      <div class="ctrl-group" style="flex-wrap:wrap">
+        <span class="ctrl-label">Scenario</span>
+        <button class="view-btn active" id="sc-normal" onclick="setScenario('normal')">Normal Day</button>
+        <button class="view-btn" id="sc-rush" onclick="setScenario('rush')">Meeting Rush</button>
+        <button class="view-btn" id="sc-overheat" onclick="setScenario('overheat')">Server Overheat</button>
+        <button class="view-btn" id="sc-night" onclick="setScenario('night')">After Hours</button>
+        <button class="view-btn" id="sc-heatwave" onclick="setScenario('heatwave')">Heatwave</button>
+        <button class="view-btn" id="sc-monsoon" onclick="setScenario('monsoon')">Monsoon</button>
+        <button class="view-btn" id="sc-weekend" onclick="setScenario('weekend')">Weekend</button>
+        <button class="view-btn" id="sc-outage" onclick="setScenario('outage')">Grid Outage</button>
+        <button class="view-btn" id="sc-maintenance" onclick="setScenario('maintenance')">Night Crew</button>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Rate</span>
+        <button class="view-btn" id="spd-pause" onclick="setSimSpeed(0)">Pause</button>
+        <button class="view-btn active" id="spd-1x" onclick="setSimSpeed(2000)">1×</button>
+        <button class="view-btn" id="spd-2x" onclick="setSimSpeed(900)">2×</button>
+      </div>
+      <div class="ctrl-group time-bar" style="flex:1;min-width:290px;padding:2px 6px">
+        <span class="ctrl-label" style="padding:0 2px">Clock</span>
+        <input type="range" class="sim-slider" id="sim-hour" min="0" max="23.75" step="0.25" value="10.5" oninput="setSimHour(this.value)" style="flex:1;min-width:90px">
+        <span id="sim-hour-lbl" style="font-family:var(--mono);font-size:11px;color:var(--text);min-width:102px;font-variant-numeric:tabular-nums">10:30 · Morning</span>
+        <button class="view-btn" id="btn-live-clock" onclick="toggleLiveClock()">Live</button>
+        <button class="view-btn" id="btn-day-cycle" onclick="toggleDayCycle()">Auto Cycle</button>
+      </div>
+    </div>
+    <div class="ctrl-row view-controls" style="margin-bottom:0">
+      <div class="ctrl-group">
+        <span class="ctrl-label">View</span>
+        <button class="view-btn active" id="vb-iso" onclick="setView('iso')">Isometric</button>
+        <button class="view-btn" id="vb-top" onclick="setView('top')">Top-Down</button>
+        <button class="view-btn" id="vb-side" onclick="setView('side')">Side</button>
+        <button class="view-btn" onclick="resetCamera()">Reset</button>
+        <button class="view-btn" onclick="zoomCamera(-0.15)" title="Zoom out">−</button>
+        <button class="view-btn" onclick="zoomCamera(0.15)" title="Zoom in">+</button>
+        <button class="view-btn" onclick="toggleFullscreen()">Fullscreen</button>
+      </div>
+      <div class="ctrl-group" style="margin-left:auto">
+        <span class="ctrl-label">Layers</span>
+        <button class="view-btn" id="vb-heat" onclick="toggleViz('heat')">Heat Map</button>
+        <button class="view-btn" id="vb-co2" onclick="toggleViz('co2')">CO₂</button>
+        <button class="view-btn active" id="vb-lights" onclick="toggleViz('lights')">Lighting</button>
+        <button class="view-btn" id="vb-wifi" onclick="toggleViz('wifi')">WiFi RSSI</button>
+        <button class="view-btn active" id="vb-motion" onclick="toggleViz('motion')">Motion</button>
+        <button class="view-btn active" id="vb-labels" onclick="toggleViz('labels')">Labels</button>
+        <button class="view-btn active" id="vb-packets" onclick="toggleViz('packets')">Packets</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="office-3d-wrap">
+    <canvas id="office-canvas" width="1280" height="720"></canvas>
+    <div id="zone-tooltip" class="sensor-overlay" style="display:none;position:absolute;top:16px;right:16px"></div>
+    <div class="legend-bar">
+      <div class="legend-item"><div class="legend-dot" id="lg-nom" style="background:#475569"></div>Sensor (nominal)</div>
+      <div class="legend-item"><div class="legend-dot" id="lg-act" style="background:#2563eb"></div>Active state</div>
+      <div class="legend-item"><div class="legend-dot" id="lg-wrn" style="background:#b45309"></div>Warning</div>
+      <div class="legend-item"><div class="legend-dot" id="lg-alr" style="background:#dc2626"></div>Critical alert</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#16a34a"></div>Occupied desk</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#d97706"></div>Lighting</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#7c3aed"></div>Motion PIR</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#ea580c"></div>Occupant</div>
+    </div>
+  </div>
+
+  <div class="grid-3">
+    <div class="card">
+      <div class="card-title">Zone Occupancy (Click to Inspect)</div>
+      <div class="sensor-row clickable" onclick="showZoneTooltip('A')"><div class="zone-tag">A</div><div class="sensor-info"><div class="sensor-name">Open Workspace</div><div class="sensor-loc">20 desks · 40 cap</div></div><div class="sensor-value" id="zone-a-occ">22/40</div><div class="dot dot-green" id="zd-a"></div></div>
+      <div class="sensor-row clickable" onclick="showZoneTooltip('B')"><div class="zone-tag">B</div><div class="sensor-info"><div class="sensor-name">Meeting Rooms</div><div class="sensor-loc">MR1 &amp; MR2 · 18 cap</div></div><div class="sensor-value" id="zone-b-occ">5/18</div><div class="dot dot-green" id="zd-b"></div></div>
+      <div class="sensor-row clickable" onclick="showZoneTooltip('C')"><div class="zone-tag">C</div><div class="sensor-info"><div class="sensor-name">Focus Pods</div><div class="sensor-loc">Quiet zone · 12 cap</div></div><div class="sensor-value" id="zone-c-occ">4/12</div><div class="dot dot-green" id="zd-c"></div></div>
+      <div class="sensor-row clickable" onclick="showZoneTooltip('D')"><div class="zone-tag">D</div><div class="sensor-info"><div class="sensor-name">Lounge &amp; Pantry</div><div class="sensor-loc">Break area · 10 cap</div></div><div class="sensor-value" id="zone-d-occ">3/10</div><div class="dot dot-green" id="zd-d"></div></div>
+      <div class="sensor-row clickable" onclick="showZoneTooltip('E')"><div class="zone-tag">E</div><div class="sensor-info"><div class="sensor-name">Server Room</div><div class="sensor-loc">Restricted · 2 cap</div></div><div class="sensor-value" id="zone-e-occ">1/2</div><div class="dot dot-warn" id="zd-e"></div></div>
+    </div>
+    <div class="card"><div class="card-title">Active Rule Decisions</div><div id="ai-actions-3d" style="font-size:11.5px;line-height:1.9"></div></div>
+    <div class="card"><div class="card-title">Broker Telemetry Log</div><div class="log-stream" id="log-3d" style="height:175px"></div></div>
+  </div>
+</div>
+
+<!-- ━━━ SENSORS ━━━ -->
+<div class="tab-panel" id="tab-sensors">
+  <div class="section-title">Sensor Endpoint Network</div>
+  <div class="section-sub">36 registered telemetry endpoints across 6 simulated ESP32 controllers (+ 8 camera stream monitors)</div>
+  <div class="filter-bar">
+    <button class="view-btn active" onclick="setSensorZone('all',this)">All Zones</button>
+    <button class="view-btn" onclick="setSensorZone('zone a',this)">Zone A</button>
+    <button class="view-btn" onclick="setSensorZone('zone b',this)">Zone B</button>
+    <button class="view-btn" onclick="setSensorZone('zone c',this)">Zone C</button>
+    <button class="view-btn" onclick="setSensorZone('zone d',this)">Zone D</button>
+    <button class="view-btn" onclick="setSensorZone('zone e',this)">Zone E</button>
+    <input type="text" class="sim-input" id="sensor-search" placeholder="Filter by sensor, chip, or zone..." oninput="filterSensors(this.value)" style="margin-left:auto">
+    <button class="view-btn" onclick="exportTelemetry('csv')">Export CSV</button>
+    <button class="view-btn" onclick="exportTelemetry('json')">Export JSON</button>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Environment (DHT22 · BMP280)</div>
+      <div class="sensor-row"><span class="chip-tag">DHT22</span><div class="sensor-info"><div class="sensor-name">Temperature</div><div class="sensor-loc">Zone A · Open Workspace</div></div><div class="sensor-value" id="s-temp-a">23.2°C</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">DHT22</span><div class="sensor-info"><div class="sensor-name">Humidity</div><div class="sensor-loc">Zone A · Open Workspace</div></div><div class="sensor-value" id="s-hum-a">58%</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">DHT22</span><div class="sensor-info"><div class="sensor-name">Temperature</div><div class="sensor-loc">Zone B · Meeting Rooms</div></div><div class="sensor-value" id="s-temp-b">24.1°C</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">DHT22</span><div class="sensor-info"><div class="sensor-name">Temperature</div><div class="sensor-loc">Zone C · Focus Pods</div></div><div class="sensor-value" id="s-temp-c">22.8°C</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">DHT22</span><div class="sensor-info"><div class="sensor-name">Temperature</div><div class="sensor-loc">Zone D · Lounge</div></div><div class="sensor-value" id="s-temp-d">24.5°C</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">BMP280</span><div class="sensor-info"><div class="sensor-name">Server Rack Temperature</div><div class="sensor-loc">Zone E · Server Room</div></div><div class="sensor-value" id="s-temp-e">22.8°C</div><div class="dot dot-green" id="sd-temp-e"></div></div>
+      <div class="sensor-row"><span class="chip-tag">BMP280</span><div class="sensor-info"><div class="sensor-name">Barometric Pressure</div><div class="sensor-loc">Floor 3</div></div><div class="sensor-value" id="s-press">1013 hPa</div><div class="dot dot-green"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Air Quality (SCD41 · MQ-135 · MQ-9 · SDS011 · SGP30)</div>
+      <div class="sensor-row"><span class="chip-tag">SCD41</span><div class="sensor-info"><div class="sensor-name">NDIR CO₂ Sensor</div><div class="sensor-loc">Zone A · Workstation area</div></div><div class="sensor-value" id="s-co2-a">412 ppm</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">SCD41</span><div class="sensor-info"><div class="sensor-name">MR2 NDIR CO₂ Sensor</div><div class="sensor-loc">Zone B · Meeting</div></div><div class="sensor-value" id="s-co2-b">450 ppm</div><div class="dot dot-green" id="sd-co2-b"></div></div>
+      <div class="sensor-row"><span class="chip-tag">SDS011</span><div class="sensor-info"><div class="sensor-name">PM2.5</div><div class="sensor-loc">Zone A · Intake duct</div></div><div class="sensor-value" id="s-pm25">14 µg/m³</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">SDS011</span><div class="sensor-info"><div class="sensor-name">PM10</div><div class="sensor-loc">Zone A · Intake duct</div></div><div class="sensor-value" id="s-pm10">28 µg/m³</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">MQ-9</span><div class="sensor-info"><div class="sensor-name">CO + LPG</div><div class="sensor-loc">Zone D · Pantry kitchen</div></div><div class="sensor-value" id="s-co">8 ppm</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">SGP30</span><div class="sensor-info"><div class="sensor-name">TVOC</div><div class="sensor-loc">Zone A · General</div></div><div class="sensor-value" id="s-tvoc">120 ppb</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">SGP30</span><div class="sensor-info"><div class="sensor-name">eCO₂ (est.)</div><div class="sensor-loc">Zone A · General</div></div><div class="sensor-value" id="s-eco2">408 ppm</div><div class="dot dot-green"></div></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Presence &amp; Motion (PIR · IR · Radar)</div>
+      <div class="sensor-row"><span class="chip-tag">HC-SR501</span><div class="sensor-info"><div class="sensor-name">Motion PIR</div><div class="sensor-loc">Zone A · Entrance</div></div><div class="sensor-value" id="s-pir-a">ACTIVE</div><div class="dot dot-green" id="sd-pir-a"></div></div>
+      <div class="sensor-row"><span class="chip-tag">HC-SR501</span><div class="sensor-info"><div class="sensor-name">Motion PIR</div><div class="sensor-loc">Zone B · Meeting</div></div><div class="sensor-value" id="s-pir-b">ACTIVE</div><div class="dot dot-green" id="sd-pir-b"></div></div>
+      <div class="sensor-row"><span class="chip-tag">HC-SR501</span><div class="sensor-info"><div class="sensor-name">Motion PIR</div><div class="sensor-loc">Zone C · Focus pods</div></div><div class="sensor-value" id="s-pir-c">IDLE</div><div class="dot dot-muted" id="sd-pir-c"></div></div>
+      <div class="sensor-row"><span class="chip-tag">IR-PAIR</span><div class="sensor-info"><div class="sensor-name">Entry / Exit Counter</div><div class="sensor-loc">Main door</div></div><div class="sensor-value" id="s-ir">IN:48 OUT:14</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">IR-PAIR</span><div class="sensor-info"><div class="sensor-name">Entry / Exit Counter</div><div class="sensor-loc">Zone B door</div></div><div class="sensor-value" id="s-ir-b">IN:8 OUT:3</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">LD2410</span><div class="sensor-info"><div class="sensor-name">mmWave Presence</div><div class="sensor-loc">Zone A · Static detection</div></div><div class="sensor-value" id="s-radar-a">22 people</div><div class="dot dot-green"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Light &amp; Acoustic (VEML7700 · LDR · MAX4466)</div>
+      <div class="sensor-row"><span class="chip-tag">VEML7700</span><div class="sensor-info"><div class="sensor-name">Illuminance</div><div class="sensor-loc">Zone A · South window</div></div><div class="sensor-value" id="s-lux-a">420 lux</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">VEML7700</span><div class="sensor-info"><div class="sensor-name">Illuminance</div><div class="sensor-loc">Zone B · Meeting</div></div><div class="sensor-value" id="s-lux-b">280 lux</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">LDR</span><div class="sensor-info"><div class="sensor-name">Ambient Lux</div><div class="sensor-loc">Zone C · Focus pods</div></div><div class="sensor-value" id="s-ldr-c">180 lux</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">MAX4466</span><div class="sensor-info"><div class="sensor-name">Acoustic Level</div><div class="sensor-loc">Zone A · Open space</div></div><div class="sensor-value" id="s-noise-a">42 dB</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">MAX4466</span><div class="sensor-info"><div class="sensor-name">Acoustic Level</div><div class="sensor-loc">Zone B · Meeting</div></div><div class="sensor-value" id="s-noise-b">68 dB</div><div class="dot dot-warn" id="sd-noise-b"></div></div>
+      <div class="sensor-row"><span class="chip-tag">MAX4466</span><div class="sensor-info"><div class="sensor-name">Acoustic Level</div><div class="sensor-loc">Zone C · Focus pods</div></div><div class="sensor-value" id="s-noise-c">28 dB</div><div class="dot dot-green"></div></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Power &amp; Metering (ACS712 · PZEM004T · INA219)</div>
+      <div class="sensor-row"><span class="chip-tag">ACS712</span><div class="sensor-info"><div class="sensor-name">Main AC Current</div><div class="sensor-loc">Main board · 3-phase 400 V est.</div></div><div class="sensor-value" id="s-curr">28.3 A</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">PZEM004T</span><div class="sensor-info"><div class="sensor-name">HVAC Circuit Power</div><div class="sensor-loc">HVAC distribution</div></div><div class="sensor-value" id="s-hvac-pwr">4.2 kW</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">PZEM004T</span><div class="sensor-info"><div class="sensor-name">Lighting Circuit Power</div><div class="sensor-loc">Lighting distribution</div></div><div class="sensor-value" id="s-light-pwr">2.1 kW</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">INA219</span><div class="sensor-info"><div class="sensor-name">UPS Bus Voltage</div><div class="sensor-loc">Zone E · Server UPS</div></div><div class="sensor-value" id="s-ups">24.1 V</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">PZEM004T</span><div class="sensor-info"><div class="sensor-name">Power Factor</div><div class="sensor-loc">Floor distribution</div></div><div class="sensor-value" id="s-pf">0.94 PF</div><div class="dot dot-green"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Access &amp; Safety (MFRC522 · Reed · MQ-2 · CAM)</div>
+      <div class="sensor-row"><span class="chip-tag">MFRC522</span><div class="sensor-info"><div class="sensor-name">RFID Reader</div><div class="sensor-loc">Main entrance</div></div><div class="sensor-value" id="s-rfid-a">UNLOCKED</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">MFRC522</span><div class="sensor-info"><div class="sensor-name">RFID Reader</div><div class="sensor-loc">Server room</div></div><div class="sensor-value" id="s-rfid-b">LOCKED</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">REED</span><div class="sensor-info"><div class="sensor-name">Door Contact</div><div class="sensor-loc">Meeting Room 1</div></div><div class="sensor-value" id="s-door-a">CLOSED</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">REED</span><div class="sensor-info"><div class="sensor-name">Door Contact</div><div class="sensor-loc">Meeting Room 2</div></div><div class="sensor-value" id="s-door-b">CLOSED</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">MQ-2</span><div class="sensor-info"><div class="sensor-name">Smoke &amp; Combustible Gas</div><div class="sensor-loc">Pantry + hallway</div></div><div class="sensor-value" id="s-smoke">Clear</div><div class="dot dot-green" id="sd-smoke"></div></div>
+      <div class="sensor-row"><span class="chip-tag">ESP32-CAM</span><div class="sensor-info"><div class="sensor-name">CCTV Array (1 endpoint, 8 streams)</div><div class="sensor-loc">Simulated health array</div></div><div class="sensor-value" id="s-cam">8/8 Online</div><div class="dot dot-green"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">In-Browser Pub/Sub Broker — Modeled MQTT QoS 1 &amp; Subscribers</div>
+    <div class="grid-4" style="margin:6px 0">
+      <div><div class="progress-wrap"><div class="progress-label"><span>Published / tick</span><span id="msg-rate">36</span></div><div class="progress-track"><div class="progress-fill" id="msg-bar" style="width:90%;background:var(--accent)"></div></div></div></div>
+      <div><div class="progress-wrap"><div class="progress-label"><span>Unique consumer deliveries</span><span id="sub-deliveries">0 (4 subs)</span></div><div class="progress-track"><div class="progress-fill" id="sub-bar" style="width:100%;background:var(--accent2)"></div></div></div></div>
+      <div><div class="progress-wrap"><div class="progress-label"><span>Pending QoS 1 (Drops)</span><span id="q-depth">0 (0 dropped)</span></div><div class="progress-track"><div class="progress-fill" id="q-bar" style="width:0%;background:var(--warn)"></div></div></div></div>
+      <div><div class="progress-wrap"><div class="progress-label"><span>Retries / Dupes Suppressed</span><span id="broker-cpu">0 / 0</span></div><div class="progress-track"><div class="progress-fill" id="cpu-bar" style="width:0%;background:var(--purple)"></div></div></div></div>
+    </div>
+    <div style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-top:4px">Registered spatial endpoints: <span id="reg-nodes-cnt">36</span> · Subscriptions: office/#, energy/#, security/#, alerts/#</div>
+  </div>
+</div>
+
+<!-- ━━━ ENERGY ━━━ -->
+<div class="tab-panel" id="tab-energy">
+  <div class="section-title">Energy &amp; Load Simulation</div>
+  <div class="section-sub">Equipment-profiled simulated loads, cumulative session energy (Σ P·Δt), and counterfactual policy savings</div>
+  <div class="grid-4">
+    <div class="card"><div class="card-title"><span class="dot dot-warn"></span>Simulated Load</div><div><span class="card-value" id="en-curr">18.4</span><span class="card-unit">kW</span></div><div class="card-delta delta-up" id="en-curr-delta">12% vs baseline</div></div>
+    <div class="card"><div class="card-title"><span class="dot dot-green"></span>Cumulative Session Energy</div><div><span class="card-value" id="en-daily">0.000</span><span class="card-unit">kWh</span></div><div class="card-delta delta-neutral" id="en-daily-delta">Integrated Σ P·Δt since reset</div></div>
+    <div class="card"><div class="card-title"><span class="dot dot-green"></span>Estimated Savings (Counterfactual)</div><div><span class="card-value" id="en-saved">0.000</span><span class="card-unit">kWh</span></div><div class="card-delta delta-up" id="en-saved-delta">vs unautomated baseline</div></div>
+    <div class="card"><div class="card-title"><span class="dot dot-green"></span>Estimated Cost Offset</div><div><span class="card-value" id="en-cost">₹0.00</span></div><div class="card-delta delta-up" id="en-cost-delta">₹8/kWh illustrative tariff</div></div>
+  </div>
+  <div class="card energy-stack-wrap">
+    <div class="card-title">Circuit Share</div>
+    <div class="energy-stack">
+      <div class="energy-seg" id="es-ws" style="width:45%;background:var(--accent)"></div>
+      <div class="energy-seg" id="es-hvac" style="width:23%;background:var(--purple)"></div>
+      <div class="energy-seg" id="es-srv" style="width:17%;background:var(--danger)"></div>
+      <div class="energy-seg" id="es-light" style="width:11%;background:var(--warn)"></div>
+      <div class="energy-seg" id="es-other" style="width:4%;background:var(--accent2)"></div>
+    </div>
+    <div class="energy-legend" id="energy-stack-legend">
+      <span><i class="energy-swatch" style="background:var(--accent)"></i>Workstations 45%</span>
+      <span><i class="energy-swatch" style="background:var(--purple)"></i>HVAC 23%</span>
+      <span><i class="energy-swatch" style="background:var(--danger)"></i>Server 17%</span>
+      <span><i class="energy-swatch" style="background:var(--warn)"></i>Lighting 11%</span>
+      <span><i class="energy-swatch" style="background:var(--accent2)"></i>Aux 4%</span>
+    </div>
+  </div>
+  <div class="grid-3">
+    <div class="card"><div class="card-title">Circuit Breakdown</div>
+      <div class="sensor-row"><span class="chip-tag">HVAC</span><div class="sensor-info"><div class="sensor-name">Cooling &amp; Ventilation</div></div><div class="sensor-value" id="en-hvac">4.2 kW</div></div>
+      <div class="sensor-row"><span class="chip-tag">LIGHT</span><div class="sensor-info"><div class="sensor-name">Zone Lighting</div></div><div class="sensor-value" id="en-light">2.1 kW</div></div>
+      <div class="sensor-row"><span class="chip-tag">DESKS</span><div class="sensor-info"><div class="sensor-name">Workstations</div></div><div class="sensor-value" id="en-ws">8.4 kW</div></div>
+      <div class="sensor-row"><span class="chip-tag">RACK</span><div class="sensor-info"><div class="sensor-name">Server Room</div></div><div class="sensor-value" id="en-srv">3.1 kW</div></div>
+      <div class="sensor-row"><span class="chip-tag">MISC</span><div class="sensor-info"><div class="sensor-name">Auxiliary Loads</div></div><div class="sensor-value" id="en-other">0.6 kW</div></div>
+    </div>
+    <div class="card"><div class="card-title">Load by Zone</div>
+      <div class="progress-wrap"><div class="progress-label"><span>Zone A — Open</span><span id="ez-a">8.4 kW</span></div><div class="progress-track"><div class="progress-fill" id="ezb-a" style="width:62%;background:var(--accent)"></div></div></div>
+      <div class="progress-wrap"><div class="progress-label"><span>Zone B — Meeting</span><span id="ez-b">3.2 kW</span></div><div class="progress-track"><div class="progress-fill" id="ezb-b" style="width:45%;background:var(--purple)"></div></div></div>
+      <div class="progress-wrap"><div class="progress-label"><span>Zone C — Focus</span><span id="ez-c">1.8 kW</span></div><div class="progress-track"><div class="progress-fill" id="ezb-c" style="width:28%;background:var(--accent2)"></div></div></div>
+      <div class="progress-wrap"><div class="progress-label"><span>Zone D — Lounge</span><span id="ez-d">1.9 kW</span></div><div class="progress-track"><div class="progress-fill" id="ezb-d" style="width:30%;background:var(--warn)"></div></div></div>
+      <div class="progress-wrap"><div class="progress-label"><span>Zone E — Server</span><span id="ez-e">3.1 kW</span></div><div class="progress-track"><div class="progress-fill" id="ezb-e" style="width:50%;background:var(--danger)"></div></div></div>
+    </div>
+    <div class="card"><div class="card-title">Automation Policies</div>
+      <div class="toggle-wrap"><div class="toggle-switch on" id="tog-autoDim" onclick="toggleSwitch(this,'autoDim')"><div class="toggle-knob"></div></div><div class="toggle-label">Daylight dimming (lights)</div><div class="toggle-val">Active</div></div>
+      <div class="toggle-wrap"><div class="toggle-switch on" id="tog-occAC" onclick="toggleSwitch(this,'occAC')"><div class="toggle-knob"></div></div><div class="toggle-label">Occupancy-linked HVAC</div><div class="toggle-val">Active</div></div>
+      <div class="toggle-wrap"><div class="toggle-switch on" id="tog-loadShed" data-on-label="Standby" onclick="toggleSwitch(this,'loadShed')"><div class="toggle-knob"></div></div><div class="toggle-label">Peak-hour load shed</div><div class="toggle-val">Standby</div></div>
+      <div class="toggle-wrap"><div class="toggle-switch" id="tog-nightMode" onclick="toggleSwitch(this,'nightMode')"><div class="toggle-knob"></div></div><div class="toggle-label">Night setback (19:00–07:00)</div><div class="toggle-val">Off</div></div>
+      <div class="toggle-wrap"><div class="toggle-switch on" id="tog-mrAutoOff" onclick="toggleSwitch(this,'mrAutoOff')"><div class="toggle-knob"></div></div><div class="toggle-label">Meeting room vacancy off</div><div class="toggle-val">Active</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ━━━ ALERTS ━━━ -->
+<div class="tab-panel" id="tab-alerts">
+  <div class="section-title">Alerts &amp; Fault Lab</div>
+  <div class="section-sub">Hysteresis threshold tuning and hardware/network/sensor fault injection</div>
+  <div class="grid-2" style="margin-bottom:12px">
+    <div class="card">
+      <div class="card-title">Fault Injection</div>
+      <div class="filter-bar" style="margin-bottom:6px">
+        <button class="view-btn" id="flt-smoke" onclick="toggleFault('smoke')">Smoke Event (MQ-2)</button>
+        <button class="view-btn" id="flt-hvac" onclick="toggleFault('hvacFail')">Server HVAC Fault</button>
+        <button class="view-btn" id="flt-comm" onclick="toggleFault('commLoss')">Node Comm Loss</button>
+        <button class="view-btn" id="flt-stale" onclick="toggleFault('sensorStale')">Stale Sensor (Zone C)</button>
+        <button class="view-btn" onclick="injectRfidIntrusion()">RFID Denied Event</button>
+        <button class="view-btn" onclick="clearFaults()">Clear All</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);font-family:var(--mono)" id="fault-status">No active injected faults</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Alert Thresholds</div>
+      <div class="progress-wrap">
+        <div class="progress-label"><span>Server Critical Temp</span><span id="th-srv-val">27.0°C</span></div>
+        <input type="range" class="sim-slider" id="th-srv-temp" min="22" max="34" step="0.5" value="27" oninput="setThreshold('srvTemp',this.value)" style="width:100%">
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-label"><span>Zone B Noise Limit</span><span id="th-noise-val">65 dB</span></div>
+        <input type="range" class="sim-slider" id="th-noise-b" min="50" max="85" step="1" value="65" oninput="setThreshold('noiseB',this.value)" style="width:100%">
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-label"><span>Zone B CO₂ Limit</span><span id="th-co2-val">550 ppm</span></div>
+        <input type="range" class="sim-slider" id="th-co2-b" min="450" max="900" step="25" value="550" oninput="setThreshold('co2B',this.value)" style="width:100%">
+      </div>
+    </div>
+  </div>
+  <div id="alerts-list"></div>
+</div>
+
+<!-- ━━━ ROOMS ━━━ -->
+<div class="tab-panel" id="tab-rooms">
+  <div class="section-title">Room &amp; Zone Control</div>
+  <div class="section-sub">Presence-driven scheduling and manual HVAC or lighting overrides</div>
+  <div class="grid-2" id="rooms-grid">
+    <div class="room-card selected" data-zone="B" data-room="mr1" onclick="selectRoom(this)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start"><div class="room-name">Meeting Room 1</div><span class="badge badge-green" id="rm-mr1-badge">In Use</span></div>
+      <div class="room-occ" id="rm-mr1-occ">5 / 6 seats · PIR: ACTIVE</div>
+      <div class="room-devices" id="rm-mr1-dev"><span class="device-pill on">Lights 100%</span><span class="device-pill on">AC 22°C</span></div>
+    </div>
+    <div class="room-card" data-zone="B" data-room="mr2" onclick="selectRoom(this)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start"><div class="room-name">Meeting Room 2</div><span class="badge badge-warn" id="rm-mr2-badge">Empty</span></div>
+      <div class="room-occ" id="rm-mr2-occ">0 / 6 seats · Door: CLOSED</div>
+      <div class="room-devices" id="rm-mr2-dev"><span class="device-pill">Lights OFF</span><span class="device-pill">AC OFF</span></div>
+    </div>
+    <div class="room-card" data-zone="A" data-room="A" onclick="selectRoom(this)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start"><div class="room-name">Zone A — Open Workspace</div><span class="badge badge-green" id="rm-a-badge">Active</span></div>
+      <div class="room-occ" id="rm-a-occ">22 / 40 seats</div>
+      <div class="room-devices" id="rm-a-dev"></div>
+    </div>
+    <div class="room-card" data-zone="C" data-room="C" onclick="selectRoom(this)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start"><div class="room-name">Zone C — Focus Pods</div><span class="badge badge-blue" id="rm-c-badge">Low Use</span></div>
+      <div class="room-occ" id="rm-c-occ">4 / 12 seats</div>
+      <div class="room-devices" id="rm-c-dev"></div>
+    </div>
+    <div class="room-card" data-zone="D" data-room="D" onclick="selectRoom(this)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start"><div class="room-name">Zone D — Lounge &amp; Pantry</div><span class="badge badge-green" id="rm-d-badge">Active</span></div>
+      <div class="room-occ" id="rm-d-occ">3 / 10 seats</div>
+      <div class="room-devices" id="rm-d-dev"></div>
+    </div>
+    <div class="room-card" data-zone="E" data-room="E" onclick="selectRoom(this)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start"><div class="room-name">Zone E — Server Room</div><span class="badge badge-green" id="rm-e-badge">Nominal</span></div>
+      <div class="room-occ" id="rm-e-occ">1 authorized · BMP280: 22.8°C</div>
+      <div class="room-devices" id="rm-e-dev"></div>
+    </div>
+  </div>
+  <div class="card room-inspector">
+    <div>
+      <div class="card-title" style="margin-bottom:3px">Selected Zone Controls</div>
+      <div style="font-size:13px;font-weight:600" id="ri-title">Meeting Room 1 (Zone B)</div>
+      <div style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-top:2px" id="ri-meta">Temp: 24.1°C · CO₂: 450 ppm</div>
+    </div>
+    <div class="room-actions">
+      <button class="view-btn" onclick="toggleSelectedZoneDevice('lights')">Toggle Lights</button>
+      <button class="view-btn" onclick="toggleSelectedZoneDevice('ac')">Toggle AC</button>
+      <button class="view-btn active" onclick="focusSelectedZoneIn3D()">Inspect in 3D</button>
+    </div>
+  </div>
+</div>
+
+<!-- ━━━ SECURITY ━━━ -->
+<div class="tab-panel" id="tab-security">
+  <div class="section-title">Simulated Security Event Dashboard</div>
+  <div class="section-sub">Clearance-based RFID badge state machine, reed door contacts, smoke interlock, and simulated camera array health</div>
+  <div class="grid-3">
+    <div class="card"><div class="card-title">System Posture</div><div class="card-value" style="font-size:21px" id="sec-status">SECURE</div><div class="card-delta delta-warn" id="sec-denies">2 denied attempts logged</div></div>
+    <div class="card"><div class="card-title">Access Events</div><div class="card-value" id="sec-events">47</div><div class="card-delta delta-neutral" id="sec-breakdown">Authorized: 45 · Denied: 2</div></div>
+    <div class="card"><div class="card-title">Camera Streams (Sim)</div><div class="card-value" id="sec-cam-val">8/8</div><div class="card-delta delta-neutral" id="sec-cam-sub">All simulated streams healthy</div></div>
+  </div>
+  <div class="grid-2">
+    <div class="card"><div class="card-title">Door &amp; Sensor States</div>
+      <div class="sensor-row"><span class="chip-tag">MFRC522</span><div class="sensor-info"><div class="sensor-name">Main Entrance</div></div><div class="sensor-value" id="s-sec-rfid-a">UNLOCKED (office hrs)</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">REED</span><div class="sensor-info"><div class="sensor-name">Meeting Room 1</div></div><div class="sensor-value" id="s-sec-mr1">CLOSED</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">REED</span><div class="sensor-info"><div class="sensor-name">Meeting Room 2</div></div><div class="sensor-value" id="s-sec-mr2">CLOSED</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">MFRC522</span><div class="sensor-info"><div class="sensor-name">Server Room</div></div><div class="sensor-value" id="s-sec-srv">LOCKED (L3 clearance)</div><div class="dot dot-green"></div></div>
+      <div class="sensor-row"><span class="chip-tag">MQ-2</span><div class="sensor-info"><div class="sensor-name">Smoke &amp; Gas</div><div class="sensor-loc">Hallway + Pantry</div></div><div class="sensor-value" id="sec-smoke">Clear</div><div class="dot dot-green" id="sd-sec-smoke"></div></div>
+    </div>
+    <div class="card"><div class="card-title">Access Event Log</div><div class="log-stream" id="log-sec" style="height:185px"></div></div>
+  </div>
+</div>
+
+<!-- ━━━ ARCHITECTURE ━━━ -->
+<div class="tab-panel" id="tab-architecture">
+  <div class="section-title">System Architecture</div>
+  <div class="section-sub">Modular five-stage browser telemetry pipeline with split RNGs and Pub/Sub consumers</div>
+
+  <div class="card" style="margin-bottom:12px">
+    <div class="card-title">Modeled Data Flow Pipeline</div>
+    <div class="layer-box" id="lyr-sensor"><div class="layer-num">01</div><div><div class="layer-label">Sensor Layer — Canonical Endpoint Registry &amp; Models</div><div class="layer-desc">36 registered endpoints (35 sensors + 1 grouped 8-stream ESP32-CAM endpoint) · per-endpoint online/stale sampling</div></div><div class="layer-badge" id="lyr-sensor-badge">36 Endpoints</div></div>
+    <div class="layer-arrow">↓ Single-Wire / I²C / SPI / UART / ADC / GPIO</div>
+    <div class="layer-box" id="lyr-edge"><div class="layer-num">02</div><div><div class="layer-label">Edge Layer — Simulated ESP32 Controllers</div><div class="layer-desc">6 ESP32 hubs (A..E + PWR) + ESP32-CAM coordinator · isolated sensorRng · timestep-scaled dynamics</div></div><div class="layer-badge">6 Hubs + CAM</div></div>
+    <div class="layer-arrow">↓ Simulated MQTT-Style Messaging · QoS 1 PUBACK &amp; DUP Retries</div>
+    <div class="layer-box" id="lyr-comm"><div class="layer-num">03</div><div><div class="layer-label">Transport Layer — In-Browser Pub/Sub Broker</div><div class="layer-desc">Wildcard subscriptions (office/#, energy/#, security/#, alerts/#) · packet IDs, PUBACK queue &amp; dup tracking</div></div><div class="layer-badge" id="lyr-comm-badge">36 msg/tick · 4 subs</div></div>
+    <div class="layer-arrow">↓ Time-Stepped Control Loop</div>
+    <div class="layer-box" id="lyr-cloud"><div class="layer-num">04</div><div><div class="layer-label">Control Layer — Hysteresis Rules, Actuators &amp; Σ P·Δt Energy</div><div class="layer-desc">Hysteresis rule engine · lagged actuator ramp · equipment-profile energy integrator</div></div><div class="layer-badge">Client Engine</div></div>
+    <div class="layer-arrow">↓ Derived UI Sync</div>
+    <div class="layer-box" id="lyr-dash"><div class="layer-num">05</div><div><div class="layer-label">Presentation Layer — Spatial Canvas &amp; Dashboard Modules</div><div class="layer-desc">HiDPI 2D/isometric canvas (occupancyRng) · SVG sparklines · CSV/JSON export</div></div><div class="layer-badge">HTML5 Canvas</div></div>
+  </div>
+
+  <div class="grid-3">
+    <div class="card"><div class="card-title">Topic Hierarchy &amp; Subscribers</div>
+      <div style="font-family:var(--mono);font-size:11px;line-height:1.8;color:var(--muted)">
+        <div><span style="color:var(--text)">office/#</span> → telemetry-store</div>
+        <div>&nbsp;&nbsp;<span style="color:#93c5fd">zone-a..e/</span> temp, co2, pir, lux, noise</div>
+        <div><span style="color:var(--text)">energy/#</span> → energy-meter</div>
+        <div>&nbsp;&nbsp;main/power, hvac/power, ups/voltage, pf</div>
+        <div><span style="color:var(--text)">security/#</span> → security-audit</div>
+        <div>&nbsp;&nbsp;rfid/*, door/*, cam/status</div>
+        <div><span style="color:var(--text)">alerts/#</span> → alert-watcher</div>
+      </div>
+    </div>
+    <div class="card"><div class="card-title">Inventory Reconciliation</div>
+      <div style="font-size:11px;line-height:1.85;color:var(--muted)">
+        <div><span style="color:var(--text)">Registered Endpoints</span> — 36 pins/topics</div>
+        <div><span style="color:var(--text)">Edge Controllers</span> — 6 ESP32 hubs (A–E + PWR) + ESP32-CAM coordinator</div>
+        <div><span style="color:var(--text)">DHT22 + BMP280</span> — 5 + 2 environment</div>
+        <div><span style="color:var(--text)">SCD41 + MQ-135 + SDS011 + SGP30</span> — 2 + 1 + 1 + 1 air</div>
+        <div><span style="color:var(--text)">HC-SR501 + IR-Pair + LD2410</span> — 4 + 2 + 1 motion</div>
+        <div><span style="color:var(--text)">VEML7700 + LDR + MAX4466</span> — 2 + 1 + 3 optics/audio</div>
+        <div><span style="color:var(--text)">ACS712 + PZEM004T + INA219</span> — 1 + 2 + 1 meters</div>
+        <div><span style="color:var(--text)">MFRC522 + Reed + MQ-2/9</span> — 2 + 2 + 2 access/safety</div>
+        <div><span style="color:var(--text)">ESP32-CAM</span> — 1 array endpoint (8 streams)</div>
+      </div>
+    </div>
+    <div class="card"><div class="card-title">Modeled Buses &amp; Protocols</div>
+      <div style="font-size:11px;line-height:1.85;color:var(--muted)">
+        <div><span style="color:var(--text)">MQTT-Style QoS 1</span> — Modeled PUBACK &amp; DUP retries</div>
+        <div><span style="color:var(--text)">Single-Wire Digital</span> — DHT22</div>
+        <div><span style="color:var(--text)">I²C</span> — BMP280, SCD41, SGP30, VEML7700, INA219</div>
+        <div><span style="color:var(--text)">SPI</span> — MFRC522</div>
+        <div><span style="color:var(--text)">UART</span> — SDS011, PZEM004T, LD2410</div>
+        <div><span style="color:var(--text)">ADC</span> — ACS712, MAX4466, LDR, MQ-x AO</div>
+        <div><span style="color:var(--text)">GPIO</span> — HC-SR501 PIR, IR Pair, Reed, MQ-2 DO</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ━━━ AUTOMATION ENGINE ━━━ -->
+<div class="tab-panel" id="tab-ai">
+  <div class="section-title">Automation &amp; Rule Engine</div>
+  <div class="section-sub">Hysteresis rule evaluation dispatching proportional lighting, damper airflow, and cooling actuators</div>
+  <div class="grid-2">
+    <div class="card"><div class="card-title">Active Control Decisions</div><div id="ai-decisions-list"></div></div>
+    <div class="card"><div class="card-title">Configurable IF/THEN Rules</div><div id="rules-list"></div>
+      <div class="progress-wrap"><div class="progress-label"><span>Comfort index (simulated)</span><span id="ai-comfort">88%</span></div><div class="progress-track"><div class="progress-fill" id="ai-comfort-bar" style="width:88%;background:var(--accent)"></div></div></div>
+      <div class="progress-wrap"><div class="progress-label"><span>Rules armed</span><span id="ai-rules-armed">4/4</span></div><div class="progress-track"><div class="progress-fill" id="ai-rules-bar" style="width:100%;background:var(--purple)"></div></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ━━━ MQTT LIVE ━━━ -->
+<div class="tab-panel" id="tab-mqtt">
+  <div class="section-title">MQTT-Style Telemetry Stream</div>
+  <div class="section-sub">In-browser Pub/Sub stream with wildcard subscribers, QoS 1 acknowledgement states, and CSV/JSON export</div>
+  <div class="filter-bar">
+    <button class="view-btn active" onclick="setMqttTopic('all',this)">All</button>
+    <button class="view-btn" onclick="setMqttTopic('zone-a',this)">zone-a</button>
+    <button class="view-btn" onclick="setMqttTopic('zone-b',this)">zone-b</button>
+    <button class="view-btn" onclick="setMqttTopic('zone-c',this)">zone-c</button>
+    <button class="view-btn" onclick="setMqttTopic('zone-d',this)">zone-d</button>
+    <button class="view-btn" onclick="setMqttTopic('zone-e',this)">zone-e</button>
+    <button class="view-btn" onclick="setMqttTopic('energy/',this)">energy/</button>
+    <button class="view-btn" onclick="setMqttTopic('security/',this)">security/</button>
+    <button class="view-btn" onclick="setMqttTopic('rules/',this)">rules/</button>
+    <input type="text" class="sim-input" id="mqtt-search" placeholder="Search topic or payload..." oninput="applyMqttFilter()" style="margin-left:auto">
+    <button class="view-btn" onclick="clearMqttLogs()">Clear</button>
+    <button class="view-btn" onclick="exportTelemetry('csv')">CSV</button>
+    <button class="view-btn" onclick="exportTelemetry('json')">JSON</button>
+  </div>
+  <div class="card">
+    <div class="card-title">In-Browser Pub/Sub Stream (QoS 1 Modeled)</div>
+    <div class="log-stream" id="log-mqtt-full" style="height:500px"></div>
+  </div>
+</div>
+
+</main>
+</div>
+
+<div id="sim-toast" class="sim-toast" role="status" aria-live="polite"></div>
+</body>
+</html>
